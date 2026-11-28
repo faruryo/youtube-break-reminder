@@ -579,6 +579,25 @@ describe('YouTube Break Reminder - content.js Space / Enter Key & Auto-Resume Te
       expect(content.pauseAllVideos()).toEqual([]);
       expect(video.pause).not.toHaveBeenCalled();
     });
+    it('keeps a video playing when the tab goes to the background and no break or limit applies', async () => {
+      const video = { paused: false, ended: false, pause: jest.fn() };
+      global.document.querySelectorAll = jest.fn((sel) => (sel === 'video' ? [video] : []));
+      chrome.runtime.sendMessage.mockImplementation((msg, cb) => {
+        if (msg.type === 'GET_STATUS' && cb) {
+          cb({ todaySeconds: 0, limitSeconds: 5400, breakIntervalSeconds: 1800, todayExtendedSeconds: 0, todayExtensionCount: 0, maxExtensionsPerDay: 1, extensionMinutes: 30 });
+        }
+      });
+      document.visibilityState = 'hidden';
+      await content.init();
+      chrome.runtime.sendMessage.mockClear();
+
+      jest.advanceTimersByTime(3000);
+
+      expect(video.pause).not.toHaveBeenCalled();
+      // 裏のタブの時間は数えない
+      expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith({ type: 'HEARTBEAT' }, expect.any(Function));
+    });
+
     it('should resume only the videos that were actually playing and paused when break began', () => {
       const video1 = { paused: true, pause: jest.fn(), play: jest.fn().mockResolvedValue(undefined) };
       const video2 = { paused: false, pause: jest.fn(() => { video2.paused = true; }), play: jest.fn().mockResolvedValue(undefined) };
